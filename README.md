@@ -13,6 +13,11 @@ PA Bench Monitor Site2 기반 PAM 자동 측정 · DPD 플랫폼.
 - 예전 JSH 버전 zip 도 같은 폴더에 그대로 (`…v1.4.24_…_JSH.zip` · `…v1.4.24.1_…_JSH.zip` · `…v1.4.24.2_…_JSH.zip` · `…v1.4.24.3_…_JSH.zip` = 원본 v1.4.24 기준 · `…v1.4.29.1_…_JSH.zip` = 원본 v1.4.29 기준 · `…v1.4.34.1_…_JSH.zip` = 원본 v1.4.34 기준 · `…v1.4.36_…_JSH.zip` · `…v1.4.36.1_…_JSH.zip` = 원본 v1.4.36 기준 · `…v1.4.42_…_JSH.zip` · `…v1.4.42.1_…_JSH.zip` = 원본 v1.4.42 기준) - 새 버전은 지우지 않고 번호만 올려 추가
 - `PA-Bench-Monitor-Site2/source/` : 지금 소스 = v1.4.52.2_JSH (수정은 여기서)
 
+## PAM_Power_Control (JSH)
+PAM 전원 (바이어스) ON / OFF · 이상 전류 감지 시 바로 안전 OFF 하는 작은 프로그램. PA Bench Monitor v2.5.83 의 파워서플라이 부분 (`psu_panel.py` 원본 그대로) + 바이어스만 남긴 새 화면 (`pam_power_control.py`).
+- `PAM_Power_Control/PAM_Power_Control_v1.0.zip` : **v1.0** (최신) - 풀어서 `build_exe.bat` (EXE) 또는 `run_without_build.bat`
+- `PAM_Power_Control/source/` : 지금 소스 · 설명 `README.txt`
+
 ## JSH 수정 내역 — v1.4.52.2_JSH (원본 v1.4.52 + 아래)
 - (v1.4.52.2) 5 카드 **ILC 보정 대역** (빈칸 = 자동 ±(바깥 인접 끝 + 인접 간격/4), 0 = 전 대역): 넓은 샘플레이트에서 대역 끝 위상 틀어짐으로 ILC 가 발산하던 것 막음 (`dpd_engine.ilc_band` · `ilc_band_mask`)
 - (v1.4.52.1) 4 카드 모델 **Multi-Kernel GMP**: 2D GMP + 3D · 4D · 5D 커널 (nD 항 = x(n−m) · 서로 다른 지연 envelope n−1 개의 곱), 커널마다 `K Q M O` 칸 (`dpd_core.MKGMPModel`)
