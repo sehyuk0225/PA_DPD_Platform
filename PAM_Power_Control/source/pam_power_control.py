@@ -16,7 +16,7 @@ from tkinter import ttk, messagebox
 import psu_panel as P
 
 APP_NAME = "PAM_Power_Control"
-APP_VER = "v1.1"
+APP_VER = "v1.2"
 
 BG = "#263238"          # 맨 위 · 바이어스 칸
 LCD = "#0a0f14"         # 측정값 칸
@@ -105,8 +105,8 @@ class PowerControl(P.App):
         colL, colR = ttk.Frame(body), ttk.Frame(body)
         colL.grid(row=0, column=0, sticky="nsew")
         colR.grid(row=0, column=1, sticky="nsew")
-        body.columnconfigure(0, weight=1, uniform="col")
-        body.columnconfigure(1, weight=1, uniform="col")
+        body.columnconfigure(0, weight=65, uniform="col")    # 왼쪽 전류 모니터링 65 % (v1.2: BIAS 칸 30 % 줄인 만큼)
+        body.columnconfigure(1, weight=35, uniform="col")    # 오른쪽 BIAS 35 %
         body.rowconfigure(0, weight=1)
 
         # ---- 3. 바이어스 ON / OFF (오른쪽)
@@ -139,7 +139,7 @@ class PowerControl(P.App):
 
         # ---- 4. 전류 모니터링
         mf = ttk.LabelFrame(colL, text=" 전류 모니터링 ", padding=6)
-        mf.pack(fill="x", padx=8, pady=4)
+        mf.pack(fill="both", expand=True, padx=8, pady=4)
         scr = tk.Frame(mf, bg=LCD, bd=2, relief="sunken")
         scr.pack(fill="x")
         vr = tk.Frame(scr, bg=LCD)
@@ -170,12 +170,13 @@ class PowerControl(P.App):
             i = tk.Label(cell, text="---", bg=LCD, fg="#e0e0e0", font=("Consolas", 11, "bold"), anchor="e")
             i.pack(fill="x", padx=4, pady=(0, 3))
             self.m_g[c] = {"o": o, "v": v, "i": i}
+        rr = ttk.Frame(mf)                         # 읽기 간격 줄은 그래프 아래 (그래프가 남는 높이를 다 씀)
+        rr.pack(side="bottom", fill="x", pady=(4, 0))
         trf = ttk.Frame(mf)
-        trf.pack(fill="x", pady=(4, 0))
+        trf.pack(fill="both", expand=True, pady=(4, 0))
         self.box_trend = trf
         self.build_trend(trf)                      # Vdd 전류 추이 (최근 60 초) · 최대 Id 선
-        rr = ttk.Frame(mf)
-        rr.pack(fill="x", pady=(4, 0))
+        self.trend_cv.configure(height=360)        # v1.2: 그래프 크게 (창을 늘리면 더 커짐)
         ttk.Label(rr, text="읽기 간격").pack(side="left")
         ttk.Entry(rr, textvariable=self.var_dt, width=5, justify="right").pack(side="left", padx=2)
         ttk.Label(rr, text="초 (연결하면 자동으로 계속 읽음)").pack(side="left")
@@ -394,7 +395,7 @@ def main():
     s = load_settings()
     app = PowerControl(root, settings=s)
     root.title("%s %s - PAM 전원 ON / OFF · 이상 전류 감시 (E36155A / N6705C)" % (APP_NAME, APP_VER))
-    root.geometry("1180x860")
+    root.geometry("1280x940")
     try:
         ico = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))), "pam_power.ico")
         if os.path.exists(ico):

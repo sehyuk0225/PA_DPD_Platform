@@ -1,5 +1,7 @@
-PAM_Power_Control v1.1  (JSH)
+PAM_Power_Control v1.2  (JSH)
 ==============================
+
+v1.2: 왼쪽 전류 모니터링 칸 65 % · 오른쪽 BIAS 칸 35 % (30 % 줄임) · Vdd 전류 그래프 높이 120 → 360
 
 v1.1: 화면 두 칸 (왼쪽 = 전류 모니터링 · 이상 감시, 오른쪽 = BIAS ON/OFF · 바이어스 설정) · [⚡ 장비 모두 연결] · [✕ 장비 모두 해제]
       (바이어스가 켜진 채 해제하면 한 번 더 확인 - 해제하면 감시 멈춤)
@@ -18,8 +20,8 @@ v1.1: 화면 두 칸 (왼쪽 = 전류 모니터링 · 이상 감시, 오른쪽 =
 
 실행
   · 바로 실행 (Python 있을 때):  run_without_build.bat   (처음 한 번: python -m pip install pyvisa)
-  · EXE 만들기:                 build_exe.bat  →  dist\PAM_Power_Control_v1.1\PAM_Power_Control_v1.1.exe
-                                                  dist\PAM_Power_Control_v1.1-win64.zip (다른 PC 용)
+  · EXE 만들기:                 build_exe.bat  →  dist\PAM_Power_Control_v1.2\PAM_Power_Control_v1.2.exe
+                                                  dist\PAM_Power_Control_v1.2-win64.zip (다른 PC 용)
 
 화면 (v1.1: 1 · 2 맨 위 · 왼쪽 4 · 5 · 오른쪽 3 · 6 · 맨 아래 7)
   1. 맨 위        상태 등 (OFF / 진행 중 / ON / 이상) · [■ 긴급 정지] (게이트 기본값 → Vdd 0 V)
