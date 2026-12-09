@@ -1,5 +1,8 @@
-PAM_Power_Control v1.0  (JSH)
+PAM_Power_Control v1.1  (JSH)
 ==============================
+
+v1.1: 화면 두 칸 (왼쪽 = 전류 모니터링 · 이상 감시, 오른쪽 = BIAS ON/OFF · 바이어스 설정) · [⚡ 장비 모두 연결] · [✕ 장비 모두 해제]
+      (바이어스가 켜진 채 해제하면 한 번 더 확인 - 해제하면 감시 멈춤)
 
 목적: PAM 전원 (바이어스) 을 ON / OFF 하고, 이상 전류를 감지하면 바로 안전하게 OFF.
 
@@ -15,12 +18,12 @@ PAM_Power_Control v1.0  (JSH)
 
 실행
   · 바로 실행 (Python 있을 때):  run_without_build.bat   (처음 한 번: python -m pip install pyvisa)
-  · EXE 만들기:                 build_exe.bat  →  dist\PAM_Power_Control_v1.0\PAM_Power_Control_v1.0.exe
-                                                  dist\PAM_Power_Control_v1.0-win64.zip (다른 PC 용)
+  · EXE 만들기:                 build_exe.bat  →  dist\PAM_Power_Control_v1.1\PAM_Power_Control_v1.1.exe
+                                                  dist\PAM_Power_Control_v1.1-win64.zip (다른 PC 용)
 
-화면 (위에서 아래로)
+화면 (v1.1: 1 · 2 맨 위 · 왼쪽 4 · 5 · 오른쪽 3 · 6 · 맨 아래 7)
   1. 맨 위        상태 등 (OFF / 진행 중 / ON / 이상) · [■ 긴급 정지] (게이트 기본값 → Vdd 0 V)
-  2. 파워서플라이 연결   E36155A · N6705C 주소 + [연결] · [장비 찾기 (주소 자동 입력)] · [둘 다 연결]
+  2. 파워서플라이 연결   E36155A · N6705C 주소 + [연결] · [⚡ 장비 모두 연결] · [✕ 장비 모두 해제] · [장비 찾기 (주소 자동 입력)]
                          연결하면 바로 계속 읽기 시작 (감시는 읽을 때만 동작)
   3. BIAS         [ON]  게이트 ON → Vdd 0 → 목표 V (쇼트 확인) → CA → DRV 게이트로 목표 Id (6 단계 칩)
                   [OFF] CA · DRV 게이트 올림 → Vdd 0 V → Vdd OFF → 게이트 OFF

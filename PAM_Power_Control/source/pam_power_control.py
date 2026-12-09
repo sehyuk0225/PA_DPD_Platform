@@ -16,7 +16,7 @@ from tkinter import ttk, messagebox
 import psu_panel as P
 
 APP_NAME = "PAM_Power_Control"
-APP_VER = "v1.0"
+APP_VER = "v1.1"
 
 BG = "#263238"          # 맨 위 · 바이어스 칸
 LCD = "#0a0f14"         # 측정값 칸
@@ -91,13 +91,26 @@ class PowerControl(P.App):
         self.lbl_n_idn.grid(row=4, column=0, columnspan=4, sticky="we", pady=(0, 2))
         bf = ttk.Frame(cf)
         bf.grid(row=5, column=0, columnspan=4, sticky="we", pady=(4, 0))
-        ttk.Button(bf, text="장비 찾기 (주소 자동 입력)", command=self.scan).pack(side="left")
-        ttk.Button(bf, text="둘 다 연결", command=self.connect_all).pack(side="left", padx=4)
+        tk.Button(bf, text="⚡ 장비 모두 연결", bg="#1565c0", fg="white", activebackground="#1e88e5",
+                  font=("맑은 고딕", 9, "bold"), command=self.connect_all).pack(side="left")
+        tk.Button(bf, text="✕ 장비 모두 해제", bg="#5d4037", fg="white", activebackground="#795548",
+                  font=("맑은 고딕", 9, "bold"), command=self.disconnect_all).pack(side="left", padx=4)
+        ttk.Button(bf, text="장비 찾기 (주소 자동 입력)", command=self.scan).pack(side="left", padx=(8, 0))
         ttk.Label(bf, text="예 GPIB0::6::INSTR · 장비 없이: DEMO", foreground="#666").pack(side="left", padx=4)
         cf.columnconfigure(1, weight=1)
 
-        # ---- 3. 바이어스 ON / OFF
-        bx = tk.Frame(box, bg=BG, bd=2, relief="ridge")
+        # ---- 가운데: 왼쪽 = 전류 모니터링 · 이상 감시, 오른쪽 = BIAS 컨트롤 · 바이어스 설정
+        body = ttk.Frame(box)
+        body.pack(fill="both", expand=True, padx=0)
+        colL, colR = ttk.Frame(body), ttk.Frame(body)
+        colL.grid(row=0, column=0, sticky="nsew")
+        colR.grid(row=0, column=1, sticky="nsew")
+        body.columnconfigure(0, weight=1, uniform="col")
+        body.columnconfigure(1, weight=1, uniform="col")
+        body.rowconfigure(0, weight=1)
+
+        # ---- 3. 바이어스 ON / OFF (오른쪽)
+        bx = tk.Frame(colR, bg=BG, bd=2, relief="ridge")
         bx.pack(fill="x", padx=8, pady=4)
         tk.Label(bx, text="BIAS", bg=BG, fg="white", font=("Arial", 12, "bold")).pack(anchor="w", padx=10, pady=(6, 0))
         r2 = tk.Frame(bx, bg=BG)
@@ -125,7 +138,7 @@ class PowerControl(P.App):
             lb.bind("<Button-1>", lambda e, k_=k_: self.step_click(k_))
 
         # ---- 4. 전류 모니터링
-        mf = ttk.LabelFrame(box, text=" 전류 모니터링 ", padding=6)
+        mf = ttk.LabelFrame(colL, text=" 전류 모니터링 ", padding=6)
         mf.pack(fill="x", padx=8, pady=4)
         scr = tk.Frame(mf, bg=LCD, bd=2, relief="sunken")
         scr.pack(fill="x")
@@ -170,7 +183,7 @@ class PowerControl(P.App):
         self.lbl_rate2.pack(side="right")
 
         # ---- 5. 이상 전류 감시 (바이어스 ON 상태에서 읽을 때마다)
-        ff = ttk.LabelFrame(box, text=" 이상 전류 감시 → 감지하면 바로 안전 OFF (게이트 기본값 → Vdd 0 V) ", padding=6)
+        ff = ttk.LabelFrame(colL, text=" 이상 전류 감시 → 감지하면 바로 안전 OFF (게이트 기본값 → Vdd 0 V) ", padding=6)
         ff.pack(fill="x", padx=8, pady=4)
 
         def row(par, items):
@@ -193,9 +206,9 @@ class PowerControl(P.App):
         # ---- 6. 바이어스 설정 (접기 / 펼치기)
         T_OPEN, T_CLOSE = "▼ 바이어스 설정 (게이트 기본값 · 목표 전류 · Vdd · 안전 한계) - 눌러서 접기", \
                           "▶ 바이어스 설정 (게이트 기본값 · 목표 전류 · Vdd · 안전 한계) - 눌러서 펼치기"
-        hdr = tk.Label(box, text=T_CLOSE, fg="#1565c0", font=("맑은 고딕", 9, "bold"), cursor="hand2", anchor="w")
+        hdr = tk.Label(colR, text=T_CLOSE, fg="#1565c0", font=("맑은 고딕", 9, "bold"), cursor="hand2", anchor="w")
         hdr.pack(fill="x", padx=12, pady=(6, 0))
-        g = ttk.Frame(box, padding=(12, 4))
+        g = ttk.Frame(colR, padding=(12, 4))
 
         def toggle(e=None):
             if g.winfo_ismapped():
@@ -207,7 +220,7 @@ class PowerControl(P.App):
                 hdr.configure(text=T_OPEN)
                 self.s["pc_set_open"] = True
         hdr.bind("<Button-1>", toggle)
-        if s.get("pc_set_open", False):
+        if s.get("pc_set_open", True):
             g.pack(fill="x", padx=8)
             hdr.configure(text=T_OPEN)
 
@@ -269,6 +282,25 @@ class PowerControl(P.App):
         self.log.tag_configure("err", foreground="#c62828")
         self.log.tag_configure("ok", foreground="#2e7d32")
 
+    def disconnect_all(self):
+        """연결된 장비 모두 해제 (바이어스가 켜져 있거나 순서 중이면 한 번 더 확인 - 해제하면 감시도 멈춤)"""
+        conn = [k for k in ("e", "n") if self.inst[k] is not None]
+        if not conn:
+            P.App.handle(self, ("log", "연결된 장비가 없습니다."))
+            return
+        if self.seq_running:
+            messagebox.showwarning(P.APP, "전원 순서가 진행 중입니다. 끝난 뒤 해제하세요 (멈추려면 [■ 긴급 정지]).")
+            return
+        if not self.all_off() and not messagebox.askyesno(
+                P.APP, "PAM 전원이 켜져 있습니다 (바이어스 ON).\n\n전원은 그대로 두고 연결만 해제할까요?\n"
+                       "(해제하면 이상 전류 감시가 멈춥니다)"):
+            return
+        if self.polling:
+            self.toggle_poll()
+        for k in conn:
+            self.connect(k)                       # 연결된 장비에 connect = 연결 해제
+        P.App.handle(self, ("log", "장비 모두 해제", "ok"))
+
     # ------------------------------------------------ 받은 값 → 보이는 화면
     def handle(self, m):
         kind = m[0]
@@ -292,6 +324,16 @@ class PowerControl(P.App):
         try:
             if kind == "conn" and m[2] and not self.polling:
                 self.toggle_poll()               # 연결하면 바로 계속 읽기 (감시는 읽을 때만 동작)
+            elif kind == "conn" and not m[2]:    # 해제: 그 장비 값 지움
+                if m[1] == "e":
+                    self.m_vdd_v.configure(text="---")
+                    self.m_vdd_i.configure(text="---")
+                    self.m_vdd_o.configure(text=" OFF ", bg="#333", fg="#999")
+                else:
+                    for w in self.m_g.values():
+                        w["v"].configure(text="---")
+                        w["i"].configure(text="---")
+                        w["o"].configure(text="Off")
             elif kind == "tick":
                 self.lbl_rate2.configure(text=self.lbl_rate.cget("text"))
             elif kind == "e":
@@ -352,7 +394,7 @@ def main():
     s = load_settings()
     app = PowerControl(root, settings=s)
     root.title("%s %s - PAM 전원 ON / OFF · 이상 전류 감시 (E36155A / N6705C)" % (APP_NAME, APP_VER))
-    root.geometry("620x940")
+    root.geometry("1180x860")
     try:
         ico = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))), "pam_power.ico")
         if os.path.exists(ico):
