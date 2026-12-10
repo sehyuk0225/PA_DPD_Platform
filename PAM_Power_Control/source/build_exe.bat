@@ -2,7 +2,7 @@
 cd /d %~dp0
 set PYTHONUTF8=1
 echo ============================================
-echo  PAM_Power_Control v1.4.2 - EXE build
+echo  PAM_Power_Control v1.5 - EXE build
 echo ============================================
 python --version
 if errorlevel 1 (
@@ -16,7 +16,7 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-set NAME=PAM_Power_Control_v1.4.2
+set NAME=PAM_Power_Control_v1.5
 python -m PyInstaller --noconfirm --clean --onedir --windowed --name "%NAME%" ^
   --hidden-import psu_panel --hidden-import site2 --collect-submodules pyvisa --copy-metadata pyvisa ^
   pam_power_control.py

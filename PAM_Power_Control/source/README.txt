@@ -1,5 +1,10 @@
-PAM_Power_Control v1.4.2  (JSH)
-================================
+PAM_Power_Control v1.5  (JSH)
+==============================
+
+v1.5: [설정] 탭 맨 위 [💾 설정 파일로 저장] · [📂 설정 파일 불러오기]
+      저장: 주소 5 칸 · CA / 드라이버 앰프 채널 · PK 출력 · Vdd 앞 / 뒤 최대 · 합 상한 · 바이어스 설정 · 이상 전류 감시 기준 · 안전 한계 · 읽기 간격 → .json
+      불러오기: 화면 칸에만 넣음 (장비에는 다음 [ON] 때 · 주소는 다시 연결할 때 적용) · 전원 순서 중엔 안 됨
+      (끝낼 때 %APPDATA%\PAM_Power_Control\settings.json 자동 저장은 그대로)
 
 v1.4.2: 연결 실패하면 그 묶음 장비를 한 대씩 열어 보고 (*IDN?) ✔ / ✖ 를 기록에 · VISA 가 보는 주소 목록도
         주소 칸에 숫자만 넣으면 GPIB0::숫자::INSTR 로 (예 5 → GPIB0::5::INSTR)
@@ -41,8 +46,8 @@ v1.1: 화면 두 칸 (왼쪽 = 전류 모니터링 · 이상 감시, 오른쪽 =
 
 실행
   · 바로 실행 (Python 있을 때):  run_without_build.bat   (처음 한 번: python -m pip install pyvisa)
-  · EXE 만들기:                 build_exe.bat  →  dist\PAM_Power_Control_v1.4.2\PAM_Power_Control_v1.4.2.exe
-                                                  dist\PAM_Power_Control_v1.4.2-win64.zip (다른 PC 용)
+  · EXE 만들기:                 build_exe.bat  →  dist\PAM_Power_Control_v1.5\PAM_Power_Control_v1.5.exe
+                                                  dist\PAM_Power_Control_v1.5-win64.zip (다른 PC 용)
 
 화면 (v1.1: 1 · 2 맨 위 · 왼쪽 4 · 5 · 오른쪽 3 · 6 · 맨 아래 7)
   1. 맨 위        상태 등 (OFF / 진행 중 / ON / 이상) · [■ 긴급 정지] (게이트 기본값 → Vdd 0 V)

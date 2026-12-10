@@ -14,14 +14,15 @@ import json
 import os
 import sys
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, filedialog
+import time
 
 import psu_panel as P
 import site2                                       # PA Bench Monitor Site2: E3632A × 2 (Vdd 직렬) · E3631A × 2 + N6705C (게이트)
 site2.install()                                    # psu_panel 의 장비 열기만 감쌈 (바이어스 순서 · 감시는 그대로)
 
 APP_NAME = "PAM_Power_Control"
-APP_VER = "v1.4.2"
+APP_VER = "v1.5"
 
 BG = "#263238"          # 맨 위 · 바이어스 칸
 LCD = "#0a0f14"         # 측정값 칸
@@ -180,9 +181,18 @@ class PowerControl(P.App):
         # ================= 설정 탭: 왼쪽 연결 · 이상 감시, 오른쪽 바이어스 설정
         setp.columnconfigure(0, weight=1, uniform="s")
         setp.columnconfigure(1, weight=1, uniform="s")
+        tb = ttk.Frame(setp)                       # 설정 파일 저장 · 불러오기 (v1.5)
+        tb.grid(row=0, column=0, columnspan=2, sticky="we", pady=(6, 0))
+        tk.Button(tb, text="💾 설정 파일로 저장", bg="#37474f", fg="white", activebackground="#546e7a",
+                  font=("맑은 고딕", 9, "bold"), command=self.export_settings).pack(side="left")
+        tk.Button(tb, text="📂 설정 파일 불러오기", bg="#37474f", fg="white", activebackground="#546e7a",
+                  font=("맑은 고딕", 9, "bold"), command=self.import_settings).pack(side="left", padx=4)
+        self.lbl_setfile = ttk.Label(tb, text=s.get("pc_last_file", "") and "최근: " + os.path.basename(s.get("pc_last_file", "")),
+                                     foreground="#607d8b")
+        self.lbl_setfile.pack(side="left", padx=8)
         L, R = ttk.Frame(setp), ttk.Frame(setp)
-        L.grid(row=0, column=0, sticky="nsew", padx=(0, 4), pady=6)
-        R.grid(row=0, column=1, sticky="nsew", padx=(4, 0), pady=6)
+        L.grid(row=1, column=0, sticky="nsew", padx=(0, 4), pady=6)
+        R.grid(row=1, column=1, sticky="nsew", padx=(4, 0), pady=6)
 
         def row(par, items):
             f = ttk.Frame(par)
@@ -573,15 +583,116 @@ class PowerControl(P.App):
             pass
 
     # ------------------------------------------------ 끝낼 때: 설정 저장 · 켜져 있으면 확인
+    def collect_settings(self):
+        """지금 화면의 설정 전부 (주소 5 칸 · 바이어스 설정 · 감시 기준 · 안전 한계 · Vdd 최대 · PK 출력 · 읽기 간격)"""
+        self.compose()
+        d = dict(self.get_settings())
+        d["psu_dt"] = self.var_dt.get()
+        d["pc_addr"] = self.addr_dict()
+        d["pc_pk_out"] = self.var_pk_out.get()
+        try:
+            d["site2_vmax"] = [float(self.var_vmA.get()), float(self.var_vmB.get())]
+            d["site2_vsum"] = float(self.var_vsum.get())
+        except ValueError:
+            d["site2_vmax"], d["site2_vsum"] = list(site2.VMAX), site2.VSUM
+        return d
+
+    def export_settings(self):
+        """[💾 설정 파일로 저장] - 지금 설정을 .json 파일로 (다른 PC · 다른 샘플용으로 보관)"""
+        last = self.s.get("pc_last_file", "")
+        path = filedialog.asksaveasfilename(
+            parent=self.root, title="설정 파일로 저장", defaultextension=".json",
+            initialdir=os.path.dirname(last) if last else os.path.expanduser("~"),
+            initialfile="PAM_Power_설정_%s.json" % time.strftime("%Y%m%d_%H%M"),
+            filetypes=(("PAM Power Control 설정", "*.json"), ("모든 파일", "*.*")))
+        if not path:
+            return
+        d = {"app": APP_NAME, "ver": APP_VER, "saved": time.strftime("%Y-%m-%d %H:%M:%S")}
+        d.update(self.collect_settings())
+        try:
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(d, f, ensure_ascii=False, indent=1)
+        except Exception as e:
+            P.App.handle(self, ("log", "설정 파일 저장 실패: %s" % e, "err"))
+            return
+        self.s["pc_last_file"] = path
+        self.lbl_setfile.configure(text="저장: " + os.path.basename(path))
+        P.App.handle(self, ("log", "설정 파일 저장: %s" % path, "ok"))
+
+    def import_settings(self):
+        """[📂 설정 파일 불러오기] - 화면 칸에만 넣음 (장비에는 다음 [ON] · [연결] 때 적용)"""
+        if self.seq_running:
+            messagebox.showwarning(P.APP, "전원 순서가 진행 중입니다. 끝난 뒤 불러오세요.")
+            return
+        last = self.s.get("pc_last_file", "")
+        path = filedialog.askopenfilename(
+            parent=self.root, title="설정 파일 불러오기",
+            initialdir=os.path.dirname(last) if last else os.path.expanduser("~"),
+            filetypes=(("PAM Power Control 설정", "*.json"), ("모든 파일", "*.*")))
+        if not path:
+            return
+        try:
+            with open(path, encoding="utf-8-sig") as f:
+                d = json.load(f)
+            if not isinstance(d, dict) or not any(k.startswith(("seq_", "psu_", "pc_")) for k in d):
+                raise ValueError("PAM Power Control 설정 파일이 아님")
+        except Exception as e:
+            messagebox.showerror(P.APP, "설정 파일을 읽지 못했습니다.\n%s\n\n%s" % (path, e))
+            return
+        n = self.apply_settings(d)
+        self.s["pc_last_file"] = path
+        self.lbl_setfile.configure(text="불러옴: " + os.path.basename(path))
+        P.App.handle(self, ("log", "설정 파일 불러옴 (%d 개 칸): %s" % (n, path), "ok"))
+        if self.inst["e"] is not None or self.inst["n"] is not None:
+            P.App.handle(self, ("log", "※ 장비가 연결된 상태: 주소 · 채널 바뀐 것은 [모두 해제] → [모두 연결] 뒤에, "
+                                       "바이어스 값은 다음 [ON] 때 적용", "err"))
+
+    def apply_settings(self, d):
+        n = 0
+        for k, v in self.sq.items():
+            if "seq_" + k in d:
+                v.set(str(d["seq_" + k]))
+                n += 1
+        for k, v in self.lim.items():
+            if "psu_" + k in d:
+                v.set(str(d["psu_" + k]))
+                n += 1
+        if "psu_dt" in d:
+            self.var_dt.set(str(d["psu_dt"]))
+            n += 1
+        ad = d.get("pc_addr") or {}
+        for k, v in self.av.items():
+            if k in ad:
+                v.set(str(ad[k]))
+                n += 1
+        if "ca_ch" in ad:
+            self.av_ca_ch.set(str(ad["ca_ch"]))
+        if "da_ch" in ad:
+            self.av_da_ch.set(str(ad["da_ch"]))
+        if d.get("pc_pk_out") in ("P6V", "P25V"):
+            self.var_pk_out.set(d["pc_pk_out"])
+            self.pick_pk()
+            n += 1
+        vm = d.get("site2_vmax")
+        if isinstance(vm, (list, tuple)) and len(vm) == 2:
+            self.var_vmA.set("%g" % float(vm[0]))
+            self.var_vmB.set("%g" % float(vm[1]))
+            n += 2
+        if "site2_vsum" in d:
+            self.var_vsum.set("%g" % float(d["site2_vsum"]))
+            n += 1
+        self.apply_vmax(quiet=True)
+        try:
+            self.show_idq()
+            self.show_mon()
+        except Exception:
+            pass
+        return n
+
     def save_settings(self):
         try:
             d = dict(self.s)
-            d.update(self.get_settings())
-            d["psu_dt"] = self.var_dt.get()
-            d["pc_addr"] = self.addr_dict()
-            d["pc_pk_out"] = self.var_pk_out.get()
-            self.compose()
-            d["psu_e_addr"], d["psu_n_addr"] = self.var_e.get(), self.var_n.get()
+            d.update(self.collect_settings())
             with open(settings_path(), "w", encoding="utf-8") as f:
                 json.dump(d, f, ensure_ascii=False, indent=1)
         except Exception as e:
