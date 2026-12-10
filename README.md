@@ -15,7 +15,8 @@ PA Bench Monitor Site2 기반 PAM 자동 측정 · DPD 플랫폼.
 
 ## PAM_Power_Control (JSH)
 PAM 전원 (바이어스) ON / OFF · 이상 전류 감지 시 바로 안전 OFF 하는 작은 프로그램. PA Bench Monitor v2.5.83 의 파워서플라이 부분 (`psu_panel.py` 원본 그대로) + 바이어스만 남긴 새 화면 (`pam_power_control.py`).
-- `PAM_Power_Control/PAM_Power_Control_v1.4.1.zip` : **v1.4.1** (최신) (v1.4 시작 오류 고침)
+- `PAM_Power_Control/PAM_Power_Control_v1.4.2.zip` : **v1.4.2** (최신) (연결 실패 때 장비 한 대씩 확인 · 숫자만 넣으면 GPIB0::n::INSTR)
+- `PAM_Power_Control/PAM_Power_Control_v1.4.1.zip` : v1.4.1 (v1.4 시작 오류 고침)
 - `PAM_Power_Control/PAM_Power_Control_v1.4.zip` : v1.4 (⚠ 시작 오류 · v1.4.1 을 쓰세요) (장비 5 대: Vdd E3632A × 2 직렬 24 + 24.5 V · 게이트 E3631A × 2 + N6705C CH1 - Site2 의 `site2.py`)
 - `PAM_Power_Control/PAM_Power_Control_v1.3.zip` : v1.3 (탭 정리: 메인 = 모니터링 · BIAS · 기록 / 설정 = 연결 · 이상 감시 · 바이어스 · 스크롤 없는 시작 창 · 로그는 아래 기록창에만)
 - `PAM_Power_Control/PAM_Power_Control_v1.2.zip` : v1.2 (전류 모니터링 칸 65 % · BIAS 칸 35 % · 그래프 크게)

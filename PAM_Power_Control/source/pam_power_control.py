@@ -21,7 +21,7 @@ import site2                                       # PA Bench Monitor Site2: E36
 site2.install()                                    # psu_panel 의 장비 열기만 감쌈 (바이어스 순서 · 감시는 그대로)
 
 APP_NAME = "PAM_Power_Control"
-APP_VER = "v1.4.1"
+APP_VER = "v1.4.2"
 
 BG = "#263238"          # 맨 위 · 바이어스 칸
 LCD = "#0a0f14"         # 측정값 칸
@@ -366,8 +366,23 @@ class PowerControl(P.App):
             out.update(drv=g["DRV"], pk=g["PK"], ca=g["N6705C"], ca_ch=g.get("CA_CH", "1"), da_ch=g.get("DA_CH", "3"))
         return out
 
+    @staticmethod
+    def norm_addr(a):
+        """숫자만 넣으면 GPIB0::숫자::INSTR · 그 밖은 psu_panel 의 흔한 오타 고침 (GPIBO → GPIB0 · ::INSTR 빠짐)"""
+        a = (a or "").strip()
+        if a.isdigit():
+            return "GPIB0::%s::INSTR" % a
+        if a.upper().startswith("DEMO"):
+            return a
+        return P.fix_addr(a)
+
     def addr_dict(self):
-        d = {k: v.get().strip() for k, v in self.av.items()}
+        d = {}
+        for k, v in self.av.items():
+            a = self.norm_addr(v.get())
+            if a != v.get().strip() and a:
+                v.set(a)
+            d[k] = a
         d["ca_ch"], d["da_ch"] = self.av_ca_ch.get().strip() or "1", self.av_da_ch.get().strip() or "3"
         return d
 
@@ -387,6 +402,43 @@ class PowerControl(P.App):
             self.compose()
             self.apply_vmax(quiet=True)
         P.App.connect(self, k)
+
+    def diag_connect(self, k):
+        """연결 실패 때: 그 묶음 장비를 한 대씩 열어 보고 (*IDN?) 결과를 기록에 · VISA 가 보는 주소 목록도"""
+        d = self.addr_dict()
+        items = ((("Vdd 앞 E3632A (1)", d["vA"]), ("Vdd 뒤 E3632A (2)", d["vB"])) if k == "e" else
+                 (("DRV E3631A (1)", d["drv"]), ("PK E3631A (2)", d["pk"]), ("CA N6705C", d["ca"])))
+
+        def job():
+            self.post("log", "── 연결 확인: 한 대씩 ──", "err")
+            for nm, a in items:
+                if a.upper().startswith("DEMO"):
+                    self.post("log", "  ✔ %s  %s (데모)" % (nm, a), "ok")
+                    continue
+                x = None
+                try:
+                    if self.visa.rm is None:
+                        raise RuntimeError(self.visa.err or "VISA 없음")
+                    x = self.visa.rm.open_resource(a)
+                    x.timeout = 3000
+                    x.read_termination = "\n"
+                    x.write_termination = "\n"
+                    idn = x.query("*IDN?").strip()
+                    self.post("log", "  ✔ %s  %s → %s" % (nm, a, idn), "ok")
+                except Exception as e:
+                    self.post("log", "  ✖ %s  %s → %s" % (nm, a, str(e)[:110]), "err")
+                finally:
+                    try:
+                        if x is not None:
+                            x.close()
+                    except Exception:
+                        pass
+            try:
+                lst = self.visa.list() if self.visa.rm is not None else []
+                self.post("log", "  VISA 가 보는 주소: %s" % (", ".join(lst) if lst else "없음 (케이블 · GPIB 어댑터 · Keysight IO Libraries 확인)"))
+            except Exception as e:
+                self.post("log", "  VISA 주소 목록 실패: %s" % e, "err")
+        self.worker.tasks.put(job)
 
     def connect_all(self):
         self.compose()
@@ -486,6 +538,8 @@ class PowerControl(P.App):
             if kind == "conn":                   # 맨 위 연결 상태 (연결하면 psu_panel 이 바로 계속 읽기 시작)
                 d, name = self.dot[m[1]]
                 d.configure(text=("● %s" if m[2] else "○ %s") % name, fg="#a5d6a7" if m[2] else "#ef9a9a")
+            if kind == "conn" and not m[2] and str(m[3]).startswith("연결 실패"):
+                self.diag_connect(m[1])          # 어느 장비 주소가 문제인지 하나씩 확인
             if kind == "conn" and not m[2]:      # 해제: 그 장비 값 지움
                 if m[1] == "e":
                     self.m_vdd_v.configure(text="---")
