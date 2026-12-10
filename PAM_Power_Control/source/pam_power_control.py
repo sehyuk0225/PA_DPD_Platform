@@ -16,7 +16,7 @@ from tkinter import ttk, messagebox
 import psu_panel as P
 
 APP_NAME = "PAM_Power_Control"
-APP_VER = "v1.2"
+APP_VER = "v1.3"
 
 BG = "#263238"          # 맨 위 · 바이어스 칸
 LCD = "#0a0f14"         # 측정값 칸
@@ -58,11 +58,11 @@ class PowerControl(P.App):
         self.build_compact(real)
 
     def build_compact(self, box):
-        s = self.s
+        s, sq, lim = self.s, self.sq, self.lim
 
-        # ---- 1. 맨 위: 이름 · 상태 등 · 긴급 정지
+        # ---- 맨 위 (모든 탭 공통): 이름 · 상태 등 · 연결 상태 · 모두 연결 / 해제 · 긴급 정지
         top = tk.Frame(box, bg=BG, bd=2, relief="ridge")
-        top.pack(fill="x", padx=8, pady=(8, 4))
+        top.pack(side="top", fill="x", padx=8, pady=(8, 4))
         r = tk.Frame(top, bg=BG)
         r.pack(fill="x", padx=8, pady=6)
         tk.Label(r, text="PAM POWER CONTROL", bg=BG, fg="white", font=("Arial", 14, "bold")).pack(side="left")
@@ -71,86 +71,52 @@ class PowerControl(P.App):
         self.lamp.pack(side="left", padx=12)
         tk.Button(r, text="■ 긴급 정지", bg="#c62828", fg="white", activebackground="#e53935",
                   font=("맑은 고딕", 11, "bold"), bd=3, relief="raised", command=self.seq_emergency).pack(side="right")
+        tk.Button(r, text="✕ 장비 모두 해제", bg="#5d4037", fg="white", activebackground="#795548",
+                  font=("맑은 고딕", 9, "bold"), command=self.disconnect_all).pack(side="right", padx=(4, 12))
+        tk.Button(r, text="⚡ 장비 모두 연결", bg="#1565c0", fg="white", activebackground="#1e88e5",
+                  font=("맑은 고딕", 9, "bold"), command=self.connect_all).pack(side="right")
+        self.dot = {}
+        for k, name in (("n", "게이트 N6705C"), ("e", "Vdd E36155A")):
+            d = tk.Label(r, text="○ %s" % name, bg=BG, fg="#ef9a9a", font=("맑은 고딕", 9, "bold"))
+            d.pack(side="right", padx=6)
+            self.dot[k] = (d, name)
 
-        # ---- 2. 연결
-        cf = ttk.LabelFrame(box, text=" 파워서플라이 연결 ", padding=6)
-        cf.pack(fill="x", padx=8, pady=4)
-        self.lbl_visa = ttk.Label(cf, text="VISA 확인 중...", foreground="#666")
-        self.lbl_visa.grid(row=0, column=0, columnspan=4, sticky="w")
-        for row_, (k, name, var) in enumerate((("e", "Vdd  (E36155A)", self.var_e), ("n", "게이트  (N6705C)", self.var_n)), 1):
-            ttk.Label(cf, text=name, width=15, font=("맑은 고딕", 9, "bold")).grid(row=row_, column=0, sticky="w", pady=2)
-            ttk.Entry(cf, textvariable=var, width=26).grid(row=row_, column=1, sticky="we", padx=4)
-            b = ttk.Button(cf, text="연결", width=9, command=lambda k=k: self.connect(k))
-            b.grid(row=row_, column=2, padx=(0, 4))
-            lb = tk.Label(cf, text="연결 안 됨", bg=LCD, fg="#ef5350", font=("Consolas", 8), anchor="w", padx=4)
-            if k == "e":
-                self.btn_e, self.lbl_e_idn = b, lb
-            else:
-                self.btn_n, self.lbl_n_idn = b, lb
-        self.lbl_e_idn.grid(row=3, column=0, columnspan=4, sticky="we", pady=(4, 1))
-        self.lbl_n_idn.grid(row=4, column=0, columnspan=4, sticky="we", pady=(0, 2))
-        bf = ttk.Frame(cf)
-        bf.grid(row=5, column=0, columnspan=4, sticky="we", pady=(4, 0))
-        tk.Button(bf, text="⚡ 장비 모두 연결", bg="#1565c0", fg="white", activebackground="#1e88e5",
-                  font=("맑은 고딕", 9, "bold"), command=self.connect_all).pack(side="left")
-        tk.Button(bf, text="✕ 장비 모두 해제", bg="#5d4037", fg="white", activebackground="#795548",
-                  font=("맑은 고딕", 9, "bold"), command=self.disconnect_all).pack(side="left", padx=4)
-        ttk.Button(bf, text="장비 찾기 (주소 자동 입력)", command=self.scan).pack(side="left", padx=(8, 0))
-        ttk.Label(bf, text="예 GPIB0::6::INSTR · 장비 없이: DEMO", foreground="#666").pack(side="left", padx=4)
-        cf.columnconfigure(1, weight=1)
+        # ---- 맨 아래 (모든 탭 공통): 기록 - 로그는 여기에만
+        lf = ttk.LabelFrame(box, text=" 기록 ", padding=4)
+        lf.pack(side="bottom", fill="x", padx=8, pady=(4, 8))
+        self.log = tk.Text(lf, height=7, font=("Consolas", 9))
+        self.log.pack(side="left", fill="both", expand=True)
+        sb = ttk.Scrollbar(lf, command=self.log.yview)
+        sb.pack(side="right", fill="y")
+        self.log.configure(yscrollcommand=sb.set)
+        self.log.tag_configure("err", foreground="#c62828")
+        self.log.tag_configure("ok", foreground="#2e7d32")
 
-        # ---- 가운데: 왼쪽 = 전류 모니터링 · 이상 감시, 오른쪽 = BIAS 컨트롤 · 바이어스 설정
-        body = ttk.Frame(box)
-        body.pack(fill="both", expand=True, padx=0)
-        colL, colR = ttk.Frame(body), ttk.Frame(body)
-        colL.grid(row=0, column=0, sticky="nsew")
-        colR.grid(row=0, column=1, sticky="nsew")
-        body.columnconfigure(0, weight=65, uniform="col")    # 왼쪽 전류 모니터링 65 % (v1.2: BIAS 칸 30 % 줄인 만큼)
-        body.columnconfigure(1, weight=35, uniform="col")    # 오른쪽 BIAS 35 %
-        body.rowconfigure(0, weight=1)
+        nb = ttk.Notebook(box)
+        nb.pack(side="top", fill="both", expand=True, padx=8, pady=(2, 0))
+        main = ttk.Frame(nb)
+        setp = ttk.Frame(nb)
+        nb.add(main, text="  메인 (모니터링 · BIAS)  ")
+        nb.add(setp, text="  설정 (연결 · 이상 감시 · 바이어스)  ")
+        self.nb = nb
 
-        # ---- 3. 바이어스 ON / OFF (오른쪽)
-        bx = tk.Frame(colR, bg=BG, bd=2, relief="ridge")
-        bx.pack(fill="x", padx=8, pady=4)
-        tk.Label(bx, text="BIAS", bg=BG, fg="white", font=("Arial", 12, "bold")).pack(anchor="w", padx=10, pady=(6, 0))
-        r2 = tk.Frame(bx, bg=BG)
-        r2.pack(fill="x", padx=8, pady=4)
-        for k_, (txt, bg_, act, cmd) in enumerate((("ON", "#2e7d32", "#43a047", self.power_on),
-                                                    ("OFF", "#455a64", "#607d8b", self.power_off))):
-            r2.columnconfigure(k_, weight=1, uniform="pw")
-            tk.Button(r2, text=txt, bg=bg_, fg="white", activebackground=act, font=("Arial", 16, "bold"), bd=3,
-                      relief="raised", height=1, width=1, command=cmd).grid(row=0, column=k_, sticky="we",
-                                                                             padx=(0 if k_ == 0 else 4, 0))
-        self.lbl_seq = tk.Label(bx, text="대기 - ON: 게이트 ON → Vdd 0 → 목표 V (쇼트 확인) → CA → DRV 게이트로 목표 Id",
-                                bg=BG, fg="#cfd8dc", font=("맑은 고딕", 10, "bold"), anchor="w", justify="left",
-                                wraplength=500)
-        self.lbl_seq.pack(fill="x", padx=10, pady=(0, 4))
-        self.lbl_seq.bind("<Configure>", lambda e: self.lbl_seq.configure(wraplength=max(200, e.width - 10)))
-        sf_ = tk.Frame(bx, bg=BG)
-        sf_.pack(fill="x", padx=8, pady=(0, 8))
-        self.step_lbls = []
-        for k_ in range(6):
-            lb = tk.Label(sf_, text="", bg="#455a64", fg="#eceff1", font=("맑은 고딕", 8), pady=2, justify="center")
-            lb.pack(side="left", fill="x", expand=True, padx=1)
-            self.step_lbls.append(lb)
-        self.show_steps((), None)
-        for k_, lb in enumerate(self.step_lbls, 1):
-            lb.bind("<Button-1>", lambda e, k_=k_: self.step_click(k_))
-
-        # ---- 4. 전류 모니터링
-        mf = ttk.LabelFrame(colL, text=" 전류 모니터링 ", padding=6)
-        mf.pack(fill="both", expand=True, padx=8, pady=4)
+        # ================= 메인 탭: 왼쪽 전류 모니터링 65 % · 오른쪽 BIAS 35 %
+        main.columnconfigure(0, weight=65, uniform="col")
+        main.columnconfigure(1, weight=35, uniform="col")
+        main.rowconfigure(0, weight=1)
+        mf = ttk.LabelFrame(main, text=" 전류 모니터링 ", padding=6)
+        mf.grid(row=0, column=0, sticky="nsew", padx=(0, 4), pady=6)
         scr = tk.Frame(mf, bg=LCD, bd=2, relief="sunken")
-        scr.pack(fill="x")
+        scr.pack(side="top", fill="x")
         vr = tk.Frame(scr, bg=LCD)
         vr.pack(fill="x", padx=8, pady=(6, 2))
-        tk.Label(vr, text=" Vdd ", bg="#ffb300", fg="black", font=("맑은 고딕", 9, "bold")).pack(side="left")
-        self.m_vdd_o = tk.Label(vr, text=" OFF ", bg="#333", fg="#999", font=("Consolas", 9, "bold"))
+        tk.Label(vr, text=" Vdd ", bg="#ffb300", fg="black", font=("맑은 고딕", 10, "bold")).pack(side="left")
+        self.m_vdd_o = tk.Label(vr, text=" OFF ", bg="#333", fg="#999", font=("Consolas", 10, "bold"))
         self.m_vdd_o.pack(side="left", padx=6)
-        self.m_vdd_i = tk.Label(vr, text="---", bg=LCD, fg="#4fc3f7", font=("Consolas", 26, "bold"), anchor="e")
+        self.m_vdd_i = tk.Label(vr, text="---", bg=LCD, fg="#4fc3f7", font=("Consolas", 30, "bold"), anchor="e")
         self.m_vdd_i.pack(side="right")
-        self.m_vdd_v = tk.Label(vr, text="---", bg=LCD, fg="#ffd54a", font=("Consolas", 16, "bold"), anchor="e")
-        self.m_vdd_v.pack(side="right", padx=(0, 16))
+        self.m_vdd_v = tk.Label(vr, text="---", bg=LCD, fg="#ffd54a", font=("Consolas", 18, "bold"), anchor="e")
+        self.m_vdd_v.pack(side="right", padx=(0, 20))
         gt = tk.Frame(scr, bg=LCD)
         gt.pack(fill="x", padx=8, pady=(2, 8))
         self.m_g = {}
@@ -165,65 +131,103 @@ class PowerControl(P.App):
             tk.Label(hd, text=" %d %s " % (c, name), bg=col, fg=fg_, font=("Arial", 10, "bold")).pack(side="left")
             o = tk.Label(hd, text="Off", bg=col, fg=fg_, font=("Arial", 8, "bold"))
             o.pack(side="right", padx=3)
-            v = tk.Label(cell, text="---", bg=LCD, fg=col, font=("Consolas", 13, "bold"), anchor="e")
+            v = tk.Label(cell, text="---", bg=LCD, fg=col, font=("Consolas", 14, "bold"), anchor="e")
             v.pack(fill="x", padx=4, pady=(3, 0))
-            i = tk.Label(cell, text="---", bg=LCD, fg="#e0e0e0", font=("Consolas", 11, "bold"), anchor="e")
+            i = tk.Label(cell, text="---", bg=LCD, fg="#e0e0e0", font=("Consolas", 12, "bold"), anchor="e")
             i.pack(fill="x", padx=4, pady=(0, 3))
             self.m_g[c] = {"o": o, "v": v, "i": i}
-        rr = ttk.Frame(mf)                         # 읽기 간격 줄은 그래프 아래 (그래프가 남는 높이를 다 씀)
-        rr.pack(side="bottom", fill="x", pady=(4, 0))
         trf = ttk.Frame(mf)
-        trf.pack(fill="both", expand=True, pady=(4, 0))
+        trf.pack(side="top", fill="both", expand=True, pady=(4, 0))
         self.box_trend = trf
-        self.build_trend(trf)                      # Vdd 전류 추이 (최근 60 초) · 최대 Id 선
-        self.trend_cv.configure(height=360)        # v1.2: 그래프 크게 (창을 늘리면 더 커짐)
-        ttk.Label(rr, text="읽기 간격").pack(side="left")
-        ttk.Entry(rr, textvariable=self.var_dt, width=5, justify="right").pack(side="left", padx=2)
-        ttk.Label(rr, text="초 (연결하면 자동으로 계속 읽음)").pack(side="left")
-        self.lbl_rate2 = ttk.Label(rr, text="", foreground="#1f4f8f")
-        self.lbl_rate2.pack(side="right")
+        self.build_trend(trf)                      # Vdd 전류 추이 (최근 60 초) · 최대 Id 선 - 창 크기에 맞춰 늘어남
+        self.trend_cv.configure(height=330)
 
-        # ---- 5. 이상 전류 감시 (바이어스 ON 상태에서 읽을 때마다)
-        ff = ttk.LabelFrame(colL, text=" 이상 전류 감시 → 감지하면 바로 안전 OFF (게이트 기본값 → Vdd 0 V) ", padding=6)
-        ff.pack(fill="x", padx=8, pady=4)
+        bx = tk.Frame(main, bg=BG, bd=2, relief="ridge")
+        bx.grid(row=0, column=1, sticky="nsew", padx=(4, 0), pady=6)
+        tk.Label(bx, text="BIAS", bg=BG, fg="white", font=("Arial", 13, "bold")).pack(anchor="w", padx=10, pady=(8, 2))
+        for txt, bg_, act, cmd in (("ON", "#2e7d32", "#43a047", self.power_on),
+                                   ("OFF", "#455a64", "#607d8b", self.power_off)):
+            tk.Button(bx, text=txt, bg=bg_, fg="white", activebackground=act, font=("Arial", 20, "bold"), bd=3,
+                      relief="raised", command=cmd).pack(fill="x", padx=10, pady=4)
+        self.lbl_seq = tk.Label(bx, text="대기 - ON: 게이트 ON → Vdd 0 → 목표 V (쇼트 확인) → CA → DRV 게이트로 목표 Id",
+                                bg=BG, fg="#cfd8dc", font=("맑은 고딕", 10, "bold"), anchor="w", justify="left",
+                                wraplength=340)
+        self.lbl_seq.pack(fill="x", padx=10, pady=(6, 4))
+        self.lbl_seq.bind("<Configure>", lambda e: self.lbl_seq.configure(wraplength=max(160, e.width - 10)))
+        sf_ = tk.Frame(bx, bg=BG)
+        sf_.pack(fill="x", padx=8, pady=(0, 8))
+        self.step_lbls = []
+        for k_ in range(6):                        # 6 단계를 세로로 (좁은 칸)
+            lb = tk.Label(sf_, text="", bg="#455a64", fg="#eceff1", font=("맑은 고딕", 9), pady=3, anchor="w",
+                          justify="left")
+            lb.pack(fill="x", pady=1)
+            self.step_lbls.append(lb)
+        self.show_steps((), None)
+        for k_, lb in enumerate(self.step_lbls, 1):
+            lb.bind("<Button-1>", lambda e, k_=k_: self.step_click(k_))
+        self.lbl_mon = tk.Label(bx, text="", bg=BG, fg="#90a4ae", font=("맑은 고딕", 8), anchor="w", justify="left",
+                                wraplength=340)
+        self.lbl_mon.pack(side="bottom", fill="x", padx=10, pady=(0, 8))
+        self.show_mon()
+        for k_ in ("imax", "spike_pct", "spike_ma"):
+            sq[k_].trace_add("write", lambda *a: self.show_mon())
+
+        # ================= 설정 탭: 왼쪽 연결 · 이상 감시, 오른쪽 바이어스 설정
+        setp.columnconfigure(0, weight=1, uniform="s")
+        setp.columnconfigure(1, weight=1, uniform="s")
+        L, R = ttk.Frame(setp), ttk.Frame(setp)
+        L.grid(row=0, column=0, sticky="nsew", padx=(0, 4), pady=6)
+        R.grid(row=0, column=1, sticky="nsew", padx=(4, 0), pady=6)
 
         def row(par, items):
             f = ttk.Frame(par)
             f.pack(fill="x", pady=1)
             for it in items:
                 if isinstance(it, tuple):
-                    var, w = it
-                    ttk.Entry(f, textvariable=var, width=w, justify="right").pack(side="left", padx=2)
+                    ttk.Entry(f, textvariable=it[0], width=it[1], justify="right").pack(side="left", padx=2)
                 else:
                     ttk.Label(f, text=it).pack(side="left", padx=(2, 2))
             return f
-        sq = self.sq
+
+        cf = ttk.LabelFrame(L, text=" 파워서플라이 연결 ", padding=6)
+        cf.pack(fill="x")
+        for row_, (k, name, var) in enumerate((("e", "Vdd  (E36155A)", self.var_e), ("n", "게이트  (N6705C)", self.var_n))):
+            ttk.Label(cf, text=name, width=15, font=("맑은 고딕", 9, "bold")).grid(row=row_, column=0, sticky="w", pady=2)
+            ttk.Entry(cf, textvariable=var, width=26).grid(row=row_, column=1, sticky="we", padx=4)
+            b = ttk.Button(cf, text="연결", width=9, command=lambda k=k: self.connect(k))
+            b.grid(row=row_, column=2)
+            if k == "e":
+                self.btn_e = b
+            else:
+                self.btn_n = b
+        bf = ttk.Frame(cf)
+        bf.grid(row=2, column=0, columnspan=3, sticky="we", pady=(4, 0))
+        ttk.Button(bf, text="장비 찾기 (주소 자동 입력)", command=self.scan).pack(side="left")
+        ttk.Label(bf, text="예 GPIB0::6::INSTR · 장비 없이: DEMO", foreground="#666").pack(side="left", padx=6)
+        cf.columnconfigure(1, weight=1)
+        rr = ttk.Frame(cf)
+        rr.grid(row=3, column=0, columnspan=3, sticky="we", pady=(4, 0))
+        ttk.Label(rr, text="읽기 간격").pack(side="left")
+        ttk.Entry(rr, textvariable=self.var_dt, width=5, justify="right").pack(side="left", padx=2)
+        ttk.Label(rr, text="초 (연결하면 자동으로 계속 읽음)").pack(side="left")
+        self.lbl_rate2 = ttk.Label(rr, text="", foreground="#1f4f8f")
+        self.lbl_rate2.pack(side="right")
+
+        ff = ttk.LabelFrame(L, text=" 이상 전류 감시 → 감지하면 바로 안전 OFF (게이트 기본값 → Vdd 0 V) ", padding=6)
+        ff.pack(fill="x", pady=(8, 0))
         row(ff, ["Vdd 최대 전류", (sq["imax"], 6), "A 넘으면 OFF"])
         row(ff, ["Vdd 급상승", (sq["spike_pct"], 5), "% 이상 그리고", (sq["spike_ma"], 6), "mA 이상 오르면 OFF"])
         row(ff, ["게이트 오차 >", (sq["gtol"], 6), "V,   게이트 전류 >", (sq["gimax"], 5), "mA 면 OFF"])
-        ttk.Label(ff, text="※ 순서 경고: Vdd 가 켜져 있는데 게이트가 꺼지면 Vdd 를 바로 0 V · OFF (항상)",
-                  foreground="#666").pack(anchor="w", pady=(2, 0))
+        ttk.Label(ff, text="※ 바이어스 ON 상태에서 읽을 때마다 확인 · Vdd 가 켜져 있는데 게이트가 꺼지면 Vdd 바로 0 V · OFF",
+                  foreground="#666", wraplength=520, justify="left").pack(anchor="w", pady=(2, 0))
 
-        # ---- 6. 바이어스 설정 (접기 / 펼치기)
-        T_OPEN, T_CLOSE = "▼ 바이어스 설정 (게이트 기본값 · 목표 전류 · Vdd · 안전 한계) - 눌러서 접기", \
-                          "▶ 바이어스 설정 (게이트 기본값 · 목표 전류 · Vdd · 안전 한계) - 눌러서 펼치기"
-        hdr = tk.Label(colR, text=T_CLOSE, fg="#1565c0", font=("맑은 고딕", 9, "bold"), cursor="hand2", anchor="w")
-        hdr.pack(fill="x", padx=12, pady=(6, 0))
-        g = ttk.Frame(colR, padding=(12, 4))
+        sl = ttk.LabelFrame(L, text=" 안전 한계 (이 범위 밖으로는 설정 안 함) ", padding=6)
+        sl.pack(fill="x", pady=(8, 0))
+        row(sl, ["Vdd 최대", (lim["vdd_max"], 5), "V,  전류 제한", (lim["vdd_imax"], 5), "A"])
+        row(sl, ["게이트", (lim["g_min"], 5), "~", (lim["g_max"], 5), "V,  전류 제한", (lim["g_imax"], 5), "A"])
 
-        def toggle(e=None):
-            if g.winfo_ismapped():
-                g.pack_forget()
-                hdr.configure(text=T_CLOSE)
-                self.s["pc_set_open"] = False
-            else:
-                g.pack(fill="x", padx=8, after=hdr)
-                hdr.configure(text=T_OPEN)
-                self.s["pc_set_open"] = True
-        hdr.bind("<Button-1>", toggle)
-        if s.get("pc_set_open", True):
-            g.pack(fill="x", padx=8)
-            hdr.configure(text=T_OPEN)
+        g = ttk.LabelFrame(R, text=" 바이어스 설정 ", padding=6)
+        g.pack(fill="x")
 
         def chip(f, c, t=None):
             col, name = P.CH_COLORS[c]
@@ -261,27 +265,37 @@ class PowerControl(P.App):
         row(g, ["도달 후", (sq["settle"], 4), "초 동안 미세 조정 (±", (sq["settle_band"], 4), "mA 안이면 그대로)"])
         row(g, ["Vdd 목표에서 Id ≥", (sq["biased"], 5), "mA 면 '바이어스 걸린 상태' 로 봄"])
         head("OFF 순서")
-        row(g, ["CA · DRV 게이트를", (sq["off_g"], 6), "V 까지 올림 → 0 V 에서", (sq["off_w1"], 4), "초 → Vdd OFF →",
-                (sq["off_w2"], 4), "초 → 게이트 OFF"])
+        row(g, ["CA · DRV 게이트를", (sq["off_g"], 6), "V 까지 올림"])
+        row(g, ["→ 0 V 에서", (sq["off_w1"], 4), "초 → Vdd OFF →", (sq["off_w2"], 4), "초 → 게이트 OFF"])
         head("ON 순서 중 이상 판정", "#c62828")
-        row(g, ["게이트 내리기 전 Vdd ≥", (sq["short"], 5), "mA (쇼트) · Vdd 올리는 동안 전류 제한", (sq["ramp_ilim"], 4),
-                "mA (0 = 안 씀)"])
+        row(g, ["게이트 내리기 전 Vdd ≥", (sq["short"], 5), "mA 면 쇼트"])
+        row(g, ["Vdd 올리는 동안 전류 제한", (sq["ramp_ilim"], 4), "mA (0 = 안 씀)"])
         row(g, ["게이트 조정 중 전류가 목표 ×", (sq["over"], 4), "넘으면 이상"])
-        head("안전 한계 (이 범위 밖으로는 설정 안 함)", "#c62828")
-        lim = self.lim
-        row(g, ["Vdd 최대", (lim["vdd_max"], 5), "V,  전류 제한", (lim["vdd_imax"], 5), "A"])
-        row(g, ["게이트", (lim["g_min"], 5), "~", (lim["g_max"], 5), "V,  전류 제한", (lim["g_imax"], 5), "A"])
 
-        # ---- 7. 기록
-        lf = ttk.LabelFrame(box, text=" 기록 ", padding=4)
-        lf.pack(fill="both", expand=True, padx=8, pady=(6, 8))
-        self.log = tk.Text(lf, height=7, font=("Consolas", 9))
-        self.log.pack(side="left", fill="both", expand=True)
-        sb = ttk.Scrollbar(lf, command=self.log.yview)
-        sb.pack(side="right", fill="y")
-        self.log.configure(yscrollcommand=sb.set)
-        self.log.tag_configure("err", foreground="#c62828")
-        self.log.tag_configure("ok", foreground="#2e7d32")
+    def show_mon(self):
+        """BIAS 칸 아래: 지금 감시 기준 한 줄 (설정 탭에서 바꿈)"""
+        try:
+            self.lbl_mon.configure(text="이상 전류 감시: Vdd > %s A  또는  급상승 ≥ %s %% · %s mA  → 바로 안전 OFF\n(기준은 [설정] 탭)" % (
+                self.sq["imax"].get(), self.sq["spike_pct"].get(), self.sq["spike_ma"].get()))
+        except (tk.TclError, AttributeError, KeyError):
+            pass
+
+    def fit_window(self):
+        """시작 창: 스크롤 없이 다 보이는 크기 (화면보다 크면 그래프 높이를 줄임)"""
+        root = self.root
+        root.update_idletasks()
+        sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
+        need_h = root.winfo_reqheight()
+        room = sh - 90                              # 작업 표시줄 · 제목줄
+        if need_h > room:
+            h0 = int(float(self.trend_cv.cget("height") or 330))
+            self.trend_cv.configure(height=max(140, h0 - (need_h - room)))
+            root.update_idletasks()
+            need_h = root.winfo_reqheight()
+        w = min(max(root.winfo_reqwidth(), 1240), sw - 40)
+        h = min(need_h, room)
+        root.geometry("%dx%d+%d+%d" % (w, h, max(0, (sw - w) // 2), max(0, (sh - h - 60) // 2)))
+        root.minsize(min(w, 1000), min(h, 640))
 
     def disconnect_all(self):
         """연결된 장비 모두 해제 (바이어스가 켜져 있거나 순서 중이면 한 번 더 확인 - 해제하면 감시도 멈춤)"""
@@ -321,11 +335,14 @@ class PowerControl(P.App):
             P.App.handle(self, ("log", "주소 자동 입력: " + (", ".join(got) if got else "찾은 장비 없음 (DEMO 로 시험 가능)"),
                                 "ok" if got else "err"))
             return
+        if kind == "seq" and "RF 측정" in str(m[1]):   # 이 프로그램은 RF 측정 없음 → 문구만 뺌
+            m = (m[0], str(m[1]).replace("  → RF 측정 시작", "").replace("→ RF 측정 시작", ""), m[2])
         P.App.handle(self, m)
         try:
-            if kind == "conn" and m[2] and not self.polling:
-                self.toggle_poll()               # 연결하면 바로 계속 읽기 (감시는 읽을 때만 동작)
-            elif kind == "conn" and not m[2]:    # 해제: 그 장비 값 지움
+            if kind == "conn":                   # 맨 위 연결 상태 (연결하면 psu_panel 이 바로 계속 읽기 시작)
+                d, name = self.dot[m[1]]
+                d.configure(text=("● %s" if m[2] else "○ %s") % name, fg="#a5d6a7" if m[2] else "#ef9a9a")
+            if kind == "conn" and not m[2]:      # 해제: 그 장비 값 지움
                 if m[1] == "e":
                     self.m_vdd_v.configure(text="---")
                     self.m_vdd_i.configure(text="---")
@@ -390,12 +407,16 @@ def main():
         ctypes.windll.shcore.SetProcessDpiAwareness(1)
     except Exception:
         pass
-    P.APP = "PAM Power Control"                    # 확인 창 제목
     root = tk.Tk()
+    root.option_add("*Font", ("맑은 고딕", 9))
     s = load_settings()
-    app = PowerControl(root, settings=s)
+    frame = ttk.Frame(root)                         # 스크롤 없는 창 (psu_panel 을 '안에 넣는' 방식으로 씀)
+    frame.pack(fill="both", expand=True)
+    app = PowerControl(root, container=frame, settings=s)
+    P.APP = "PAM Power Control"                    # 확인 창 제목 (psu_panel 이 안에 넣을 때 바꾼 이름을 되돌림)
     root.title("%s %s - PAM 전원 ON / OFF · 이상 전류 감시 (E36155A / N6705C)" % (APP_NAME, APP_VER))
-    root.geometry("1280x940")
+    root.protocol("WM_DELETE_WINDOW", app.on_close)
+    app.fit_window()
     try:
         ico = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))), "pam_power.ico")
         if os.path.exists(ico):
