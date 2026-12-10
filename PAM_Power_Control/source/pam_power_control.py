@@ -21,7 +21,7 @@ import site2                                       # PA Bench Monitor Site2: E36
 site2.install()                                    # psu_panel 의 장비 열기만 감쌈 (바이어스 순서 · 감시는 그대로)
 
 APP_NAME = "PAM_Power_Control"
-APP_VER = "v1.4"
+APP_VER = "v1.4.1"
 
 BG = "#263238"          # 맨 위 · 바이어스 칸
 LCD = "#0a0f14"         # 측정값 칸
@@ -558,11 +558,12 @@ def main():
     root = tk.Tk()
     root.option_add("*Font", ("맑은 고딕", 9))
     s = load_settings()
-    s.setdefault("seq_vdd", "48.5")                  # Site2 구성 기본: 24 V + 24.5 V    frame = ttk.Frame(root)                         # 스크롤 없는 창 (psu_panel 을 '안에 넣는' 방식으로 씀)
+    s.setdefault("seq_vdd", "48.5")                  # Site2 구성 기본: 24 V + 24.5 V
+    frame = ttk.Frame(root)                         # 스크롤 없는 창 (psu_panel 을 '안에 넣는' 방식으로 씀)
     frame.pack(fill="both", expand=True)
     app = PowerControl(root, container=frame, settings=s)
     P.APP = "PAM Power Control"                    # 확인 창 제목 (psu_panel 이 안에 넣을 때 바꾼 이름을 되돌림)
-    root.title("%s %s - PAM 전원 ON / OFF · 이상 전류 감시 (E36155A / N6705C)" % (APP_NAME, APP_VER))
+    root.title("%s %s - PAM 전원 ON / OFF · 이상 전류 감시 (Vdd E3632A × 2 · 게이트 E3631A × 2 + N6705C)" % (APP_NAME, APP_VER))
     root.protocol("WM_DELETE_WINDOW", app.on_close)
     app.fit_window()
     try:

@@ -1,5 +1,7 @@
-PAM_Power_Control v1.4  (JSH)
-==============================
+PAM_Power_Control v1.4.1  (JSH)
+================================
+
+v1.4.1: v1.4 가 시작하자마자 "name 'frame' is not defined" 로 안 열리던 것 고침 (기능은 v1.4 와 같음)
 
 v1.4: 장비 5 대 (PA Bench Monitor Site2 와 같은 구성 · site2.py 를 Site2 v1.4.98 에서 가져옴)
       Vdd    = E3632A (1) 앞 + E3632A (2) 뒤 직렬 - 앞 최대 24 V · 뒤 최대 24.5 V → 48.5 V
@@ -36,8 +38,8 @@ v1.1: 화면 두 칸 (왼쪽 = 전류 모니터링 · 이상 감시, 오른쪽 =
 
 실행
   · 바로 실행 (Python 있을 때):  run_without_build.bat   (처음 한 번: python -m pip install pyvisa)
-  · EXE 만들기:                 build_exe.bat  →  dist\PAM_Power_Control_v1.4\PAM_Power_Control_v1.4.exe
-                                                  dist\PAM_Power_Control_v1.4-win64.zip (다른 PC 용)
+  · EXE 만들기:                 build_exe.bat  →  dist\PAM_Power_Control_v1.4.1\PAM_Power_Control_v1.4.1.exe
+                                                  dist\PAM_Power_Control_v1.4.1-win64.zip (다른 PC 용)
 
 화면 (v1.1: 1 · 2 맨 위 · 왼쪽 4 · 5 · 오른쪽 3 · 6 · 맨 아래 7)
   1. 맨 위        상태 등 (OFF / 진행 중 / ON / 이상) · [■ 긴급 정지] (게이트 기본값 → Vdd 0 V)
