@@ -3,7 +3,10 @@
 PAM_Power_Control v1.0  -  PAM 전원 ON / OFF + 이상 전류 감지 시 안전 OFF
 
 PA Bench Monitor v2.5.83 (jaybaek-git/Works) 의 파워서플라이 부분 (psu_panel.py) 만 가져와 화면을 간결하게 만든 프로그램.
-  · 장비: Keysight E36155A (드레인 Vdd) · Keysight N6705C (게이트 바이어스 CH1 DRV · CH2 CA · CH3 PK)
+  · 장비 5 대 (v1.4 · PA Bench Monitor Site2 와 같은 구성 · site2.py):
+      Vdd   = E3632A (1) + E3632A (2) 직렬 (예 24 V + 24.5 V = 48.5 V · 앞 장비 먼저 올리고 뒤 장비)
+      게이트 = DRV: E3631A (1) +6V · CA: N6705C CH1 · PK: E3631A (2) +6V (또는 +25V)
+      프로그램 안에서는 Vdd 1 대 · 게이트 1 대 (CH1 DRV · CH2 CA · CH3 PK) 로 보임
   · 동작 (바이어스 ON / OFF 순서 · 이상 감시 · 안전하게 내리기) 은 psu_panel.py 그대로 - 이 파일은 화면만 바꿈
   · 장비 없이 화면 확인: 주소에 DEMO
 """
@@ -14,9 +17,11 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 
 import psu_panel as P
+import site2                                       # PA Bench Monitor Site2: E3632A × 2 (Vdd 직렬) · E3631A × 2 + N6705C (게이트)
+site2.install()                                    # psu_panel 의 장비 열기만 감쌈 (바이어스 순서 · 감시는 그대로)
 
 APP_NAME = "PAM_Power_Control"
-APP_VER = "v1.3"
+APP_VER = "v1.4"
 
 BG = "#263238"          # 맨 위 · 바이어스 칸
 LCD = "#0a0f14"         # 측정값 칸
@@ -76,7 +81,7 @@ class PowerControl(P.App):
         tk.Button(r, text="⚡ 장비 모두 연결", bg="#1565c0", fg="white", activebackground="#1e88e5",
                   font=("맑은 고딕", 9, "bold"), command=self.connect_all).pack(side="right")
         self.dot = {}
-        for k, name in (("n", "게이트 N6705C"), ("e", "Vdd E36155A")):
+        for k, name in (("n", "게이트 3 대"), ("e", "Vdd E3632A × 2")):
             d = tk.Label(r, text="○ %s" % name, bg=BG, fg="#ef9a9a", font=("맑은 고딕", 9, "bold"))
             d.pack(side="right", padx=6)
             self.dot[k] = (d, name)
@@ -189,29 +194,80 @@ class PowerControl(P.App):
                     ttk.Label(f, text=it).pack(side="left", padx=(2, 2))
             return f
 
-        cf = ttk.LabelFrame(L, text=" 파워서플라이 연결 ", padding=6)
+        cf = ttk.LabelFrame(L, text=" 파워서플라이 연결 (5 대) ", padding=6)
         cf.pack(fill="x")
-        for row_, (k, name, var) in enumerate((("e", "Vdd  (E36155A)", self.var_e), ("n", "게이트  (N6705C)", self.var_n))):
-            ttk.Label(cf, text=name, width=15, font=("맑은 고딕", 9, "bold")).grid(row=row_, column=0, sticky="w", pady=2)
-            ttk.Entry(cf, textvariable=var, width=26).grid(row=row_, column=1, sticky="we", padx=4)
-            b = ttk.Button(cf, text="연결", width=9, command=lambda k=k: self.connect(k))
-            b.grid(row=row_, column=2)
-            if k == "e":
-                self.btn_e = b
+        ad = s.get("pc_addr") or self.split_old_addr()
+        self.av = {k: tk.StringVar(value=str(ad.get(k, "DEMO"))) for k in ("vA", "vB", "drv", "pk", "ca")}
+        self.av_ca_ch = tk.StringVar(value=str(ad.get("ca_ch", "1")))
+        self.av_da_ch = tk.StringVar(value=str(ad.get("da_ch", "3")))
+        rows = (("e", None, "Vdd", "#ffb300", "black"),
+                ("e", "vA", "  앞  E3632A (1)", None, None), ("e", "vB", "  뒤  E3632A (2)", None, None),
+                ("n", None, "게이트", "#90a4ae", "black"),
+                ("n", "drv", "  DRV  E3631A (1) +6V", None, None), ("n", "pk", "  PK  E3631A (2)", None, None),
+                ("n", "ca", "  CA  N6705C", None, None))
+        r_ = 0
+        for k, key, name, hbg, hfg in rows:
+            if key is None:                           # 묶음 머리 + [연결] 버튼
+                hf = ttk.Frame(cf)
+                hf.grid(row=r_, column=0, columnspan=3, sticky="we", pady=(6 if r_ else 0, 1))
+                tk.Label(hf, text=" %s " % name, bg=hbg, fg=hfg, font=("맑은 고딕", 9, "bold")).pack(side="left")
+                b = ttk.Button(hf, text="연결", width=9, command=lambda k=k: self.connect(k))
+                b.pack(side="right")
+                if k == "e":
+                    self.btn_e = b
+                else:
+                    self.btn_n = b
             else:
-                self.btn_n = b
+                ttk.Label(cf, text=name, width=20).grid(row=r_, column=0, sticky="w", pady=1)
+                ttk.Entry(cf, textvariable=self.av[key], width=24).grid(row=r_, column=1, sticky="we", padx=4)
+                if key == "ca":
+                    cc = ttk.Frame(cf)
+                    cc.grid(row=r_, column=2, sticky="w")
+                    ttk.Label(cc, text="CH").pack(side="left")
+                    ttk.Entry(cc, textvariable=self.av_ca_ch, width=3, justify="right").pack(side="left")
+            r_ += 1
+        da = ttk.Frame(cf)
+        da.grid(row=r_, column=0, columnspan=3, sticky="we", pady=(2, 0))
+        ttk.Label(da, text="  드라이버 앰프 전원 N6705C CH").pack(side="left")
+        ttk.Entry(da, textvariable=self.av_da_ch, width=3, justify="right").pack(side="left", padx=2)
+        ttk.Label(da, text="(게이트 켤 때 맨 먼저 ON · 다 끈 뒤 OFF · 0 = 안 씀)", foreground="#666").pack(side="left")
+        r_ += 1
+        pk = ttk.Frame(cf)
+        pk.grid(row=r_, column=0, columnspan=3, sticky="we", pady=(2, 0))
+        ttk.Label(pk, text="  PK 게이트 출력").pack(side="left")
+        self.var_pk_out = tk.StringVar(value=s.get("pc_pk_out", "P6V"))
+        site2.PK_OUT = self.var_pk_out.get()
+        for val, txt in (("P6V", "+6V"), ("P25V", "+25V")):
+            ttk.Radiobutton(pk, text=txt, value=val, variable=self.var_pk_out, command=self.pick_pk).pack(side="left", padx=2)
+        ttk.Label(pk, text="(게이트가 꺼져 있을 때만 바뀜)", foreground="#666").pack(side="left")
+        r_ += 1
+        vm = ttk.Frame(cf)
+        vm.grid(row=r_, column=0, columnspan=3, sticky="we", pady=(4, 0))
+        sv = s.get("site2_vmax") or [24.0, 24.5]
+        self.var_vmA = tk.StringVar(value="%g" % float(sv[0]))
+        self.var_vmB = tk.StringVar(value="%g" % float(sv[1]))
+        self.var_vsum = tk.StringVar(value="%g" % float(s.get("site2_vsum", 50.0)))
+        for t_ in ("  Vdd 앞 최대", (self.var_vmA, 5), "V (먼저) · 뒤 최대", (self.var_vmB, 5), "V · 합 상한", (self.var_vsum, 4), "V"):
+            if isinstance(t_, tuple):
+                ttk.Entry(vm, textvariable=t_[0], width=t_[1], justify="right").pack(side="left", padx=2)
+            else:
+                ttk.Label(vm, text=t_).pack(side="left")
+        ttk.Button(vm, text="적용", width=5, command=self.apply_vmax).pack(side="left", padx=4)
+        r_ += 1
         bf = ttk.Frame(cf)
-        bf.grid(row=2, column=0, columnspan=3, sticky="we", pady=(4, 0))
+        bf.grid(row=r_, column=0, columnspan=3, sticky="we", pady=(6, 0))
         ttk.Button(bf, text="장비 찾기 (주소 자동 입력)", command=self.scan).pack(side="left")
         ttk.Label(bf, text="예 GPIB0::6::INSTR · 장비 없이: DEMO", foreground="#666").pack(side="left", padx=6)
         cf.columnconfigure(1, weight=1)
+        r_ += 1
         rr = ttk.Frame(cf)
-        rr.grid(row=3, column=0, columnspan=3, sticky="we", pady=(4, 0))
+        rr.grid(row=r_, column=0, columnspan=3, sticky="we", pady=(4, 0))
         ttk.Label(rr, text="읽기 간격").pack(side="left")
         ttk.Entry(rr, textvariable=self.var_dt, width=5, justify="right").pack(side="left", padx=2)
         ttk.Label(rr, text="초 (연결하면 자동으로 계속 읽음)").pack(side="left")
         self.lbl_rate2 = ttk.Label(rr, text="", foreground="#1f4f8f")
         self.lbl_rate2.pack(side="right")
+        self.apply_vmax(quiet=True)
 
         ff = ttk.LabelFrame(L, text=" 이상 전류 감시 → 감지하면 바로 안전 OFF (게이트 기본값 → Vdd 0 V) ", padding=6)
         ff.pack(fill="x", pady=(8, 0))
@@ -221,13 +277,14 @@ class PowerControl(P.App):
         ttk.Label(ff, text="※ 바이어스 ON 상태에서 읽을 때마다 확인 · Vdd 가 켜져 있는데 게이트가 꺼지면 Vdd 바로 0 V · OFF",
                   foreground="#666", wraplength=520, justify="left").pack(anchor="w", pady=(2, 0))
 
-        sl = ttk.LabelFrame(L, text=" 안전 한계 (이 범위 밖으로는 설정 안 함) ", padding=6)
+        sl = ttk.LabelFrame(R, text=" 안전 한계 (이 범위 밖으로는 설정 안 함) ", padding=6)
         sl.pack(fill="x", pady=(8, 0))
         row(sl, ["Vdd 최대", (lim["vdd_max"], 5), "V,  전류 제한", (lim["vdd_imax"], 5), "A"])
         row(sl, ["게이트", (lim["g_min"], 5), "~", (lim["g_max"], 5), "V,  전류 제한", (lim["g_imax"], 5), "A"])
 
         g = ttk.LabelFrame(R, text=" 바이어스 설정 ", padding=6)
-        g.pack(fill="x")
+        g.pack(fill="x", before=sl)
+        sl.pack_configure(pady=(8, 0))
 
         def chip(f, c, t=None):
             col, name = P.CH_COLORS[c]
@@ -297,6 +354,85 @@ class PowerControl(P.App):
         root.geometry("%dx%d+%d+%d" % (w, h, max(0, (sw - w) // 2), max(0, (sh - h - 60) // 2)))
         root.minsize(min(w, 1000), min(h, 640))
 
+    # ------------------------------------------------ 장비 5 대 → psu_panel 의 Vdd 1 대 · 게이트 1 대 주소
+    def split_old_addr(self):
+        """예전 설정 (주소 두 칸) 이 있으면 5 칸으로 나눔"""
+        out = {}
+        a, _m = site2.split_addr(self.var_e.get() if hasattr(self, "var_e") else "")
+        if a:
+            out["vA"], out["vB"] = a
+        g = site2.gate_addr(self.var_n.get() if hasattr(self, "var_n") else "")
+        if g:
+            out.update(drv=g["DRV"], pk=g["PK"], ca=g["N6705C"], ca_ch=g.get("CA_CH", "1"), da_ch=g.get("DA_CH", "3"))
+        return out
+
+    def addr_dict(self):
+        d = {k: v.get().strip() for k, v in self.av.items()}
+        d["ca_ch"], d["da_ch"] = self.av_ca_ch.get().strip() or "1", self.av_da_ch.get().strip() or "3"
+        return d
+
+    def compose(self):
+        """5 칸 → var_e ('앞 + 뒤' 직렬) · var_n ('N6705C=…, DRV=…, PK=…, CA_CH=…, DA_CH=…')"""
+        d = self.addr_dict()
+        self.var_e.set("%s + %s" % (d["vA"], d["vB"]))
+        self.var_n.set("N6705C=%s, DRV=%s, PK=%s, CA_CH=%s, DA_CH=%s" % (d["ca"], d["drv"], d["pk"], d["ca_ch"], d["da_ch"]))
+
+    def connect(self, k):
+        if self.inst.get(k) is None:
+            d = self.addr_dict()
+            need = ("vA", "vB") if k == "e" else ("drv", "pk", "ca")
+            if not all(d[x] for x in need):
+                P.App.handle(self, ("log", "%s 주소를 모두 넣으세요 (장비 없이: DEMO)" % ("Vdd 2 대" if k == "e" else "게이트 3 대"), "err"))
+                return
+            self.compose()
+            self.apply_vmax(quiet=True)
+        P.App.connect(self, k)
+
+    def connect_all(self):
+        self.compose()
+        P.App.connect_all(self)
+
+    def apply_vmax(self, quiet=False):
+        """Vdd 직렬 2 대: 앞 · 뒤 장비 각각 최대 · 합 상한 (site2.VMAX · VSUM) - 연결돼 있으면 지금 설정도 그 안으로"""
+        try:
+            a, b, t = float(self.var_vmA.get()), float(self.var_vmB.get()), float(self.var_vsum.get())
+        except ValueError:
+            P.App.handle(self, ("log", "Vdd 최대: 숫자를 넣으세요", "err"))
+            return
+        if not (0 < a <= 30 and 0 < b <= 30 and 0 < t <= 60):
+            P.App.handle(self, ("log", "Vdd 최대: 한 대 0 ~ 30 V (E3632A 30 V 범위) · 합 0 ~ 60 V", "err"))
+            return
+        site2.VMAX = [a, b]
+        site2.VSUM = t
+        self.s["site2_vmax"], self.s["site2_vsum"] = [a, b], t
+        e = self.inst.get("e")
+        if isinstance(e, site2.DualPSU):
+            self.worker.tasks.put(lambda: [e.clamp(i) for i in (0, 1)])
+        if not quiet:
+            P.App.handle(self, ("log", "Vdd 최대: 앞 %.2f V · 뒤 %.2f V · 합 상한 %.2f V → 최대 Vdd %.2f V"
+                                % (a, b, t, min(a + b, t)), "ok"))
+
+    def pick_pk(self):
+        """PK 게이트 출력 (E3631A (2) +6V · +25V) - 게이트가 꺼져 있을 때만"""
+        val = self.var_pk_out.get()
+        gm = site2.CURRENT_GATE if self.inst.get("n") is not None else None
+        if gm is None:
+            site2.PK_OUT = val
+            self.s["pc_pk_out"] = val
+            return
+
+        def job():
+            if gm.set_pk_out(val):
+                site2.PK_OUT = val
+                self.s["pc_pk_out"] = val
+                self.post("log", "PK 게이트 출력: E3631A (2) %s" % ("+25V" if val == "P25V" else "+6V"), "ok")
+            else:
+                now = gm.out_of(gm.pk)
+                self.post("log", "PK 게이트 출력을 못 바꿈 - 게이트가 켜져 있음 (바이어스 OFF 뒤에). 지금 %s"
+                          % ("+25V" if now == "P25V" else "+6V"), "err")
+                self.post("call", lambda: self.var_pk_out.set(now))
+        self.worker.tasks.put(job)
+
     def disconnect_all(self):
         """연결된 장비 모두 해제 (바이어스가 켜져 있거나 순서 중이면 한 번 더 확인 - 해제하면 감시도 멈춤)"""
         conn = [k for k in ("e", "n") if self.inst[k] is not None]
@@ -319,21 +455,29 @@ class PowerControl(P.App):
     # ------------------------------------------------ 받은 값 → 보이는 화면
     def handle(self, m):
         kind = m[0]
-        if kind == "found":                       # 장비 찾기: IDN 으로 주소 칸 자동 입력
+        if kind == "found":                       # 장비 찾기: IDN 으로 5 칸 자동 입력 (같은 모델 2 대는 찾은 순서)
             P.App.handle(self, m)
-            got = []
+            e32, e31, n67 = [], [], []
             for r, idn in m[1]:
                 u = (idn or "").upper()
                 if r.upper().startswith("DEMO"):
                     continue
-                if "E361" in u:
-                    self.var_e.set(r)
-                    got.append("E36155A = " + r)
+                if "E3632" in u:
+                    e32.append(r)
+                elif "E3631" in u:
+                    e31.append(r)
                 elif "N67" in u:
-                    self.var_n.set(r)
-                    got.append("N6705C = " + r)
+                    n67.append(r)
+            got = []
+            for key, lst, i, nm in (("vA", e32, 0, "Vdd 앞"), ("vB", e32, 1, "Vdd 뒤"), ("drv", e31, 0, "DRV"),
+                                    ("pk", e31, 1, "PK"), ("ca", n67, 0, "CA")):
+                if len(lst) > i:
+                    self.av[key].set(lst[i])
+                    got.append("%s = %s" % (nm, lst[i]))
             P.App.handle(self, ("log", "주소 자동 입력: " + (", ".join(got) if got else "찾은 장비 없음 (DEMO 로 시험 가능)"),
                                 "ok" if got else "err"))
+            if len(e32) > 1 or len(e31) > 1:
+                P.App.handle(self, ("log", "※ 같은 모델 2 대 (E3632A · E3631A) 는 앞 / 뒤 · DRV / PK 가 바뀌었을 수 있음 - 연결 전 꼭 확인", "err"))
             return
         if kind == "seq" and "RF 측정" in str(m[1]):   # 이 프로그램은 RF 측정 없음 → 문구만 뺌
             m = (m[0], str(m[1]).replace("  → RF 측정 시작", "").replace("→ RF 측정 시작", ""), m[2])
@@ -380,6 +524,10 @@ class PowerControl(P.App):
             d = dict(self.s)
             d.update(self.get_settings())
             d["psu_dt"] = self.var_dt.get()
+            d["pc_addr"] = self.addr_dict()
+            d["pc_pk_out"] = self.var_pk_out.get()
+            self.compose()
+            d["psu_e_addr"], d["psu_n_addr"] = self.var_e.get(), self.var_n.get()
             with open(settings_path(), "w", encoding="utf-8") as f:
                 json.dump(d, f, ensure_ascii=False, indent=1)
         except Exception as e:
@@ -410,7 +558,7 @@ def main():
     root = tk.Tk()
     root.option_add("*Font", ("맑은 고딕", 9))
     s = load_settings()
-    frame = ttk.Frame(root)                         # 스크롤 없는 창 (psu_panel 을 '안에 넣는' 방식으로 씀)
+    s.setdefault("seq_vdd", "48.5")                  # Site2 구성 기본: 24 V + 24.5 V    frame = ttk.Frame(root)                         # 스크롤 없는 창 (psu_panel 을 '안에 넣는' 방식으로 씀)
     frame.pack(fill="both", expand=True)
     app = PowerControl(root, container=frame, settings=s)
     P.APP = "PAM Power Control"                    # 확인 창 제목 (psu_panel 이 안에 넣을 때 바꾼 이름을 되돌림)
